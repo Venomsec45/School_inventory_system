@@ -22,7 +22,6 @@ CREATE TABLE category (
 CREATE TABLE item (
     item_id INT AUTO_INCREMENT PRIMARY KEY,
     item_name VARCHAR(100) NOT NULL,
-    sku VARCHAR(45) UNIQUE,
     description VARCHAR(255),
     supplier_id VARCHAR(40) NOT NULL,
     manufacturer_id INT NOT NULL,
