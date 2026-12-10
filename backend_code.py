@@ -187,7 +187,7 @@ def login(credentials: LogIn, response: Response):
         key=SESSION_KEY,
         value=raw_token,
         httponly=True,
-        secure=True,
+        secure=False,
         samesite="lax",
         max_age=int(SESSION_EXPIRY.total_seconds()),
     )
@@ -242,11 +242,11 @@ def sign_up(credentials: SignUp, response: Response):
         key=SESSION_KEY,
         value=raw_token,
         httponly=True,
-        secure=True,
+        secure=False,
         samesite="lax",
         max_age=int(SESSION_EXPIRY.total_seconds()),
     )
-    
+
 
     return redirect_response
 
@@ -1044,15 +1044,15 @@ def change_user_role(user_id: int, payload: RoleChange, user=Depends(require_adm
     return {"message": "Role updated"}
 
 
-@app.patch("/v1/users/{user_id}/status")
-def change_user_status(user_id: int):
-    # NOT IMPLEMENTED: `users` has no active/disabled column in schema.sql, so there
-    # is nothing to flip. Needs a schema change (e.g. is_active BOOLEAN NOT NULL
-    # DEFAULT TRUE) -- ask before I run that ALTER rather than guessing at one.
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="User status requires a schema change (no status column exists yet)",
-    )
+# @app.patch("/v1/users/{user_id}/status")
+# def change_user_status(user_id: int):
+#     # NOT IMPLEMENTED: `users` has no active/disabled column in schema.sql, so there
+#     # is nothing to flip. Needs a schema change (e.g. is_active BOOLEAN NOT NULL
+#     # DEFAULT TRUE) -- ask before I run that ALTER rather than guessing at one.
+#     raise HTTPException(
+#         status_code=status.HTTP_501_NOT_IMPLEMENTED,
+#         detail="User status requires a schema change (no status column exists yet)",
+#     )
 
 
 @app.delete("/v1/users/{user_id}")
@@ -1072,6 +1072,6 @@ def delete_user(user_id: int, user=Depends(require_admin)):
 
 # ---------- Activity log ----------
 
-@app.get("/v1/audit-logs")
-def list_audit_logs():
-    pass
+# @app.get("/v1/audit-logs")
+# def list_audit_logs():
+#     pass
