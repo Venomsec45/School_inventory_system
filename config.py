@@ -1,0 +1,18 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+def require(name: str) -> str:
+    """Stop the app early if a needed setting is missing."""
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"Missing setting: {name} (check your .env)")
+    return value
+
+
+DB_HOST: str = os.getenv("DB_HOST", "127.0.0.1")       # default if missing
+DB_PORT: int = int(os.getenv("DB_PORT", "3306"))
+DB_NAME: str = require("DB_NAME")
+DB_USER: str = require("DB_USER")
+DB_PASSWORD: str = require("DB_PASSWORD")
