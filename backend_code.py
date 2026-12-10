@@ -136,10 +136,12 @@ app = FastAPI(title="School Supply Inventory System")
 
 @app.get("/")
 def redirect(request: Request):
-    return RedirectResponse(
-        url="/v1/auth/login",
-        status_code=303
-    )
+    try:
+        get_current_user(request)
+    except HTTPException:
+        return RedirectResponse(url="/v1/auth/login", status_code=303)
+
+    return RedirectResponse(url="/dashboard", status_code=303)
 
 # ---------- Auth ----------
 
