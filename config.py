@@ -17,8 +17,11 @@ DB_NAME: str = require("DB_NAME")
 DB_USER: str = require("DB_USER")
 DB_PASSWORD: str = require("DB_PASSWORD")
 
-BREVO_PORT: int = 587
+BREVO_PORT: int = require("BREVO_PORT")
 BREVO_SERVER: str = require("BREVO_SERVER")
 BREVO_SMTP_LOGIN: str = require("BREVO_SMTP_LOGIN")
 BREVO_SMTP_KEY: str = require("BREVO_SMTP_KEY")
 SENDER_EMAIL: str = require("SENDER_EMAIL")
+
+REDIS_HOST: str = os.getenv("REDIS_HOST", "127.0.0.1")
+REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
