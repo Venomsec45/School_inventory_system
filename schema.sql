@@ -41,13 +41,15 @@ CREATE TABLE item (
 CREATE TABLE users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(45) NOT NULL UNIQUE,
+    email VARCHAR(255),
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(45) NOT NULL DEFAULT 'employee',
     birthday DATE,
     session_id VARCHAR(64),
     expires_at DATETIME,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_username (username)
+    INDEX idx_username (username),
+    INDEX idx_email (email)
 );
 
 CREATE TABLE item_stock (
