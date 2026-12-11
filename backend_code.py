@@ -3,9 +3,12 @@ from fastapi import FastAPI, HTTPException, Response, status, Request, Depends
 from fastapi.responses import RedirectResponse, JSONResponse
 from pydantic import BaseModel
 import bcrypt
+import redis
 
 # Modules
 from database_connection import get_connection
+from redis_connection import redis_server
+import config
 
 # standard libraries
 from contextlib import contextmanager
@@ -19,6 +22,7 @@ from typing import Optional
 SESSION_KEY, SESSION_EXPIRY = "session_id", timedelta(minutes=300)
 OTP_EXPIRY = timedelta(minutes=5)
 
+redis_client = redis_server()
 @contextmanager
 def db_connection(dictionary=True):
     db = get_connection()
@@ -326,6 +330,8 @@ def send_otp_code(payload: OTPRequest):
             "UPDATE users SET session_id = %s, expires_at = %s WHERE id = %s",
             (session_token_generator(otp_code), expires_at, user["id"]),
         )
+
+    redis_client.setex(f"otp:{payload.email}", int(OTP_EXPIRY.total_seconds()), otp_code)
 
     # todo: send otp_code by email/SMS instead of returning it once that's wired up
     return {"message": "OTP sent", "otp": otp_code}
