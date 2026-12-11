@@ -16,3 +16,9 @@ DB_PORT: int = int(os.getenv("DB_PORT", "3306"))
 DB_NAME: str = require("DB_NAME")
 DB_USER: str = require("DB_USER")
 DB_PASSWORD: str = require("DB_PASSWORD")
+
+BREVO_PORT: int = 587
+BREVO_SERVER: str = require("BREVO_SERVER")
+BREVO_SMTP_LOGIN: str = require("BREVO_SMTP_LOGIN")
+BREVO_SMTP_KEY: str = require("BREVO_SMTP_KEY")
+SENDER_EMAIL: str = require("SENDER_EMAIL")
