@@ -1,18 +1,25 @@
 from locust import HttpUser, task, between
+import random
+
+categories = ['CAT001', 'CAT002', 'CAT003', 'CAT004', 'CAT005', 'CAT006', 'CAT007', 'CAT008', 'CAT009', 'CAT010', 'CAT011', 'CAT012', 'CAT013', 'CAT014', 'CAT015', 'CAT016', 'CAT017', 'CAT018', 'CAT019', 'CAT020']
+
+suppliers = ['SUP001', 'SUP002', 'SUP003', 'SUP004', 'SUP005', 'SUP006', 'SUP007', 'SUP008', 'SUP009', 'SUP010', 'SUP011', 'SUP012', 'SUP013', 'SUP014', 'SUP015', 'SUP016', 'SUP017', 'SUP018', 'SUP019', 'SUP020', 'SUP021', 'SUP022', 'SUP023', 'SUP024', 'SUP025', 'SUP026', 'SUP027', 'SUP028', 'SUP029', 'SUP030', 'SUP031', 'SUP032', 'SUP033', 'SUP034', 'SUP035', 'SUP036', 'SUP037', 'SUP038']
 
 EMPLOYEE_USERNAME = "Lee Kim"
+EMPLOYEE_EMAIL = "leekorea@gmail.com"
 EMPLOYEE_PASSWORD = "LeeKR543!"
 EMPLOYEE_BIRTHDAY = "2002-07-10"
 
 ADMIN_USERNAME = "michael Rolins"
+ADMIN_EMAIL = "michaelofficial@gmail.com"
 ADMIN_PASSWORD = "NewPass9876!1"
 BIRTHDAY = "2003-12-08"
 
-TEST_ITEM_ID = 17
-TEST_CATEGORY_ID = "CAT001"
-TEST_SUPPLIER_ID = "SUP001"
-TEST_USER_ID = 2
-TEST_SALE_ID = 1
+TEST_ITEM_ID = random.randint(1, 50)
+TEST_CATEGORY_ID = random.choice(categories)
+TEST_SUPPLIER_ID = random.choice(suppliers)
+TEST_USER_ID = random.randint(1, 50)
+TEST_SALE_ID = random.randint(1, 50)
 
 RUN_WRITE_TASKS = False
 
@@ -22,9 +29,8 @@ class EmployeeUser(HttpUser):
 
     def on_start(self) -> None:
         self.client.post("/v1/auth/login", json={
-            "username": EMPLOYEE_USERNAME,
+            "email": EMPLOYEE_EMAIL,
             "password": EMPLOYEE_PASSWORD,
-            "birthday": EMPLOYEE_BIRTHDAY,
         })
 
     @task(3)
@@ -95,9 +101,8 @@ class AdminUser(HttpUser):
 
     def on_start(self) -> None:
         self.client.post("/v1/auth/login", json={
-            "username": ADMIN_USERNAME,
+            "email": ADMIN_EMAIL,
             "password": ADMIN_PASSWORD,
-            "birthday": BIRTHDAY,
         })
 
     @task(3)
@@ -199,7 +204,7 @@ class AdminUser(HttpUser):
         if not RUN_WRITE_TASKS:
             return
         self.client.post("/v1/users", json={
-            "username": "locust_test_user", "password": "TempPass123!",
+            "username": "locust_test_user", "email": "locust_test_user@test.com", "password": "TempPass123!",
             "birthday": "2000-05-15", "role": "employee",
         })
 
@@ -208,7 +213,7 @@ class AdminUser(HttpUser):
         if not RUN_WRITE_TASKS:
             return
         self.client.put(f"/v1/users/{TEST_USER_ID}", json={
-            "username": "locust_test_user", "birthday": "2000-05-15", "role": "employee",
+            "username": "locust_test_user", "email": "locust_test_user@test.com", "birthday": "2000-05-15", "role": "employee",
         })
 
     @task(1)
