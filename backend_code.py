@@ -78,19 +78,20 @@ def password_requirement_verify(string: str):
     return string
 
 class LogIn(BaseModel):
-    username: str
+    email: str
     password: str
 
 class SignUp(BaseModel):
     username: str
+    email: str
     password: str
     birthday: str
 
 class OTPRequest(BaseModel):
-    username: str
+    email: str
 
 class ResetPassword(BaseModel):
-    username: str
+    email: str
     otp: str
     new_password: str
 
@@ -154,8 +155,8 @@ def login_page():
 def login(credentials: LogIn, response: Response):
     with db_connection() as cursor:
         cursor.execute(
-            "SELECT id, password_hash, role FROM users WHERE username = %s",
-            (credentials.username,),
+            "SELECT id, password_hash, role FROM users WHERE email = %s",
+            (credentials.email,),
         )
         user = cursor.fetchone()
 
@@ -214,6 +215,16 @@ def sign_up(credentials: SignUp, response: Response):
             detail="Error form",
         )
 
+    with db_connection() as cursor:
+        cursor.execute("SELECT email FROM users WHERE email = %s", (credentials.email,))
+        existing_email = cursor.fetchone()
+
+    if existing_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Error form",
+        )
+
     password_requirement_verify(credentials.password)
 
     raw_token = character_generator()
@@ -223,10 +234,11 @@ def sign_up(credentials: SignUp, response: Response):
 
     with db_connection() as cursor:
         cursor.execute(
-            "INSERT INTO users (username, password_hash, birthday, session_id, expires_at, created_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
+            "INSERT INTO users (username, email, password_hash, birthday, session_id, expires_at, created_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 credentials.username,
+                credentials.email,
                 hashed_password,
                 credentials.birthday,
                 session_token_generator(raw_token),
@@ -267,8 +279,8 @@ def reset_password(payload: ResetPassword):
 
     with db_connection() as cursor:
         cursor.execute(
-            "SELECT id, session_id, expires_at FROM users WHERE username = %s",
-            (payload.username,),
+            "SELECT id, session_id, expires_at FROM users WHERE email = %s",
+            (payload.email,),
         )
         user = cursor.fetchone()
 
@@ -300,7 +312,7 @@ def reset_password(payload: ResetPassword):
 @app.post("/v1/auth/otp")
 def send_otp_code(payload: OTPRequest):
     with db_connection() as cursor:
-        cursor.execute("SELECT id FROM users WHERE username = %s", (payload.username,))
+        cursor.execute("SELECT id FROM users WHERE email = %s", (payload.email,))
         user = cursor.fetchone()
 
     if user is None:
@@ -899,6 +911,7 @@ ALLOWED_ROLES = {"employee", "admin"}
 
 class ProfileUpdate(BaseModel):
     birthday: Optional[str] = None
+    email: Optional[str] = None
 
 
 class PasswordChange(BaseModel):
@@ -908,6 +921,7 @@ class PasswordChange(BaseModel):
 
 class UserCreate(BaseModel):
     username: str
+    email: str
     password: str
     birthday: str
     role: str = "employee"
@@ -915,6 +929,7 @@ class UserCreate(BaseModel):
 
 class UserReplace(BaseModel):
     username: str
+    email: str
     birthday: str
     role: str
 
@@ -927,7 +942,7 @@ class RoleChange(BaseModel):
 def get_my_profile(user=Depends(get_current_user)):
     with db_connection() as cursor:
         cursor.execute(
-            "SELECT id, username, role, birthday, created_at FROM users WHERE id = %s",
+            "SELECT id, username, email, role, birthday, created_at FROM users WHERE id = %s",
             (user["id"],),
         )
         return cursor.fetchone()
@@ -935,14 +950,27 @@ def get_my_profile(user=Depends(get_current_user)):
 
 @app.patch("/v1/users/me")
 def update_my_profile(payload: ProfileUpdate, user=Depends(get_current_user)):
-    if payload.birthday is None:
+    if payload.birthday is None and payload.email is None:
         return {"message": "Nothing to update"}
 
-    with db_connection() as cursor:
-        cursor.execute(
-            "UPDATE users SET birthday = %s WHERE id = %s",
-            (payload.birthday, user["id"]),
-        )
+    if payload.birthday is not None:
+        with db_connection() as cursor:
+            cursor.execute(
+                "UPDATE users SET birthday = %s WHERE id = %s",
+                (payload.birthday, user["id"]),
+            )
+
+    if payload.email is not None:
+        with db_connection() as cursor:
+            cursor.execute("SELECT id FROM users WHERE email = %s AND id != %s", (payload.email, user["id"]))
+            if cursor.fetchone() is not None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already taken")
+
+        with db_connection() as cursor:
+            cursor.execute(
+                "UPDATE users SET email = %s WHERE id = %s",
+                (payload.email, user["id"]),
+            )
 
     return {"message": "Profile updated"}
 
@@ -970,7 +998,7 @@ def list_users(limit: int = 100, offset: int = 0, user=Depends(require_admin)):
     limit = min(limit, 200)
     with db_connection() as cursor:
         cursor.execute(
-            "SELECT id, username, role, birthday, created_at FROM users ORDER BY id LIMIT %s OFFSET %s;",
+            "SELECT id, username, email, role, birthday, created_at FROM users ORDER BY id LIMIT %s OFFSET %s;",
             (limit, offset),
         )
         return cursor.fetchall()
@@ -991,9 +1019,19 @@ def create_user(payload: UserCreate, user=Depends(require_admin)):
         if cursor.fetchone() is not None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
+        cursor.execute("SELECT email FROM users WHERE email = %s", (payload.email,))
+        if cursor.fetchone() is not None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already taken")
+
         cursor.execute(
-            "INSERT INTO users (username, password_hash, role, birthday) VALUES (%s, %s, %s, %s)",
-            (payload.username, password_hash_generator(payload.password).decode(), payload.role, payload.birthday),
+            "INSERT INTO users (username, email, password_hash, role, birthday) VALUES (%s, %s, %s, %s, %s)",
+            (
+                payload.username,
+                payload.email,
+                password_hash_generator(payload.password).decode(),
+                payload.role,
+                payload.birthday,
+            ),
         )
         new_id = cursor.lastrowid
 
@@ -1017,9 +1055,13 @@ def replace_user(user_id: int, payload: UserReplace, user=Depends(require_admin)
         if cursor.fetchone() is not None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
+        cursor.execute("SELECT id FROM users WHERE email = %s AND id != %s", (payload.email, user_id))
+        if cursor.fetchone() is not None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already taken")
+
         cursor.execute(
-            "UPDATE users SET username = %s, birthday = %s, role = %s WHERE id = %s",
-            (payload.username, payload.birthday, payload.role, user_id),
+            "UPDATE users SET username = %s, email = %s, birthday = %s, role = %s WHERE id = %s",
+            (payload.username, payload.email, payload.birthday, payload.role, user_id),
         )
 
     return {"message": "User replaced"}
