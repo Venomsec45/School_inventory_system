@@ -1,0 +1,14 @@
+.venv
+.git
+.gitignore
+__pycache__
+*.pyc
+.pytest_cache
+.vscode
+.env
+*.log
+
+# Dev/test-only scripts, not needed in the runtime image
+locustfile.py
+email_send.py
+__init__.py
