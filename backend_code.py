@@ -4,6 +4,8 @@ from fastapi.responses import RedirectResponse, JSONResponse
 from pydantic import BaseModel
 import bcrypt
 import redis
+import smtplib
+from email.message import EmailMessage
 
 # Modules
 from database_connection import get_connection
@@ -23,6 +25,7 @@ SESSION_KEY, SESSION_EXPIRY = "session_id", timedelta(minutes=300)
 OTP_EXPIRY = timedelta(minutes=5)
 
 redis_client = redis_server()
+
 @contextmanager
 def db_connection(dictionary=True):
     db = get_connection()
@@ -44,6 +47,20 @@ def character_generator():
 
 def session_token_generator(session_value: str):
     return hashlib.sha256(session_value.encode()).hexdigest()
+
+def send_otp_email(recipient_email: str, otp_code: str) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = "Your password reset code"
+    msg["From"] = config.SENDER_EMAIL
+    msg["To"] = recipient_email
+    msg.set_content(
+        f"Your OTP is {otp_code}. Do not share this with anyone. "
+        "If you did not request a password reset, kindly ignore this email."
+    )
+    with smtplib.SMTP(config.BREVO_SERVER, config.BREVO_PORT) as smtp:
+        smtp.starttls()
+        smtp.login(config.BREVO_SMTP_LOGIN, config.BREVO_SMTP_KEY)
+        smtp.send_message(msg)
 
 def password_hash_generator(string: str):
     return bcrypt.hashpw(string.encode(), bcrypt.gensalt(rounds=14))
@@ -93,6 +110,10 @@ class SignUp(BaseModel):
 
 class OTPRequest(BaseModel):
     email: str
+
+class OTPVerify(BaseModel):
+    email: str
+    otp: str
 
 class ResetPassword(BaseModel):
     email: str
@@ -268,13 +289,75 @@ def sign_up(credentials: SignUp, response: Response):
 
     return redirect_response
 
-        
+
+# ------------ Redis connection -----------------
+@app.get("/v1/auth/otp")
+def otp_request_page():
+    return {"message": "Enter your email"}
 
 
+@app.post("/v1/auth/otp")
+def send_otp_code(payload: OTPRequest):
+    with db_connection() as cursor:
+        cursor.execute("SELECT id FROM users WHERE email = %s", (payload.email,))
+        user = cursor.fetchone()
 
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    otp_code = f"{secrets.randbelow(1_000_000):06d}"
+    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + OTP_EXPIRY
+
+    with db_connection() as cursor:
+        cursor.execute(
+            "UPDATE users SET session_id = %s, expires_at = %s WHERE id = %s",
+            (session_token_generator(otp_code), expires_at, user["id"]),
+        )
+
+    redis_client.setex(f"otp:{payload.email}", int(OTP_EXPIRY.total_seconds()), otp_code)
+    send_otp_email(payload.email, otp_code)
+
+    return RedirectResponse(
+        url="/v1/auth/enter otp code",
+        status_code=303
+    )
+
+@app.get("/v1/auth/enter otp code")
+def otp_verify_page():
+    return {"message": "Please enter the OTP code sent to your email"}
+
+@app.post("/v1/auth/enter otp code")
+def otp_verify(payload: OTPVerify):
+    with db_connection() as cursor:
+        cursor.execute(
+            "SELECT session_id, expires_at FROM users WHERE email = %s",
+            (payload.email,),
+        )
+        user = cursor.fetchone()
+
+    invalid_otp = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Invalid or expired OTP",
+    )
+
+    if user is None or user["session_id"] is None:
+        raise invalid_otp
+
+    if user["session_id"] != session_token_generator(payload.otp):
+        raise invalid_otp
+
+    if user["expires_at"] is None or user["expires_at"] < datetime.now(timezone.utc).replace(tzinfo=None):
+        raise invalid_otp
+
+    return RedirectResponse(
+        url="/v1/auth/reset passwd",
+        status_code=303,
+    )
+
+# ------------ Redis connection -----------------
 @app.get("/v1/auth/reset passwd")
 def reset_password_page():
-    return {"message": "Kindly enter your username"}
+    return {"message": "Kindly enter your email"}
 
 
 @app.post("/v1/auth/reset passwd")
@@ -310,32 +393,12 @@ def reset_password(payload: ResetPassword):
             (new_hash, user["id"]),
         )
 
-    return {"message": "Password reset successful"}
+    redis_client.delete(f"otp:{payload.email}")
 
-
-@app.post("/v1/auth/otp")
-def send_otp_code(payload: OTPRequest):
-    with db_connection() as cursor:
-        cursor.execute("SELECT id FROM users WHERE email = %s", (payload.email,))
-        user = cursor.fetchone()
-
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
-    otp_code = f"{secrets.randbelow(1_000_000):06d}"
-    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + OTP_EXPIRY
-
-    with db_connection() as cursor:
-        cursor.execute(
-            "UPDATE users SET session_id = %s, expires_at = %s WHERE id = %s",
-            (session_token_generator(otp_code), expires_at, user["id"]),
-        )
-
-    redis_client.setex(f"otp:{payload.email}", int(OTP_EXPIRY.total_seconds()), otp_code)
-
-    # todo: send otp_code by email/SMS instead of returning it once that's wired up
-    return {"message": "OTP sent", "otp": otp_code}
-
+    return RedirectResponse(
+        url="/v1/auth/login",
+        status_code=303,
+    )
 
 @app.post("/v1/auth/logout")
 def logout(request: Request, response: Response):
