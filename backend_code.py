@@ -349,6 +349,8 @@ def otp_verify(payload: OTPVerify):
     if user["expires_at"] is None or user["expires_at"] < datetime.now(timezone.utc).replace(tzinfo=None):
         raise invalid_otp
 
+    redis_client.setex(f"otp_verified:{payload.email}", int(OTP_EXPIRY.total_seconds()), "1")
+
     return RedirectResponse(
         url="/v1/auth/reset passwd",
         status_code=303,
@@ -376,6 +378,9 @@ def reset_password(payload: ResetPassword):
         detail="Invalid or expired OTP",
     )
 
+    if redis_client.get(f"otp_verified:{payload.email}") is None:
+        raise invalid_otp
+
     if user is None or user["session_id"] is None:
         raise invalid_otp
 
@@ -394,6 +399,7 @@ def reset_password(payload: ResetPassword):
         )
 
     redis_client.delete(f"otp:{payload.email}")
+    redis_client.delete(f"otp_verified:{payload.email}")
 
     return RedirectResponse(
         url="/v1/auth/login",
